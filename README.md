@@ -74,6 +74,15 @@ Add your answers below after implementing the service:
 5. What metrics would you monitor in a real production LLM service?
 6. What limitations does this simple service have?
 
+### Answers
+
+1. **Load once:** Loading a model reads its weights from disk (or downloads them) and allocates memory, which takes far longer than a single inference. Doing it per request would add seconds of latency to every call and waste memory. The service loads the model in the FastAPI `lifespan` startup hook and caches it in `src/model.py`, so every request reuses the same instance.
+2. **Health endpoint:** `/health` gives load balancers, container orchestrators (e.g. Docker or Kubernetes probes), and monitoring tools a cheap way to check that the process is alive and whether the model is loaded, without running inference. Unhealthy instances can be restarted or removed from traffic automatically.
+3. **Inference failure:** The service should not crash or leak internal details. Invalid input returns `422` with a clear message; an unexpected inference error is logged with its stack trace and the client receives a generic `503` so it can retry. The request and its latency are still recorded in metrics.
+4. **Separation of layers:** `src/model.py` handles the model, `src/service.py` handles validation and the response shape, and `src/api.py` handles HTTP only. Each layer can be tested on its own with fakes (no model download in unit tests), and the model or the web framework can be swapped without rewriting business logic.
+5. **Production metrics:** request rate, error rate (4xx/5xx), latency percentiles (p50/p95/p99, not just the average), time-to-first-token, input/output token counts, throughput (tokens/second), queue depth and concurrency, CPU/GPU and memory utilization, model load time, and quality signals such as empty or truncated outputs and user feedback.
+6. **Limitations:** the tiny GPT-2 model produces low-quality text; metrics live in process memory and reset on restart and are not shared across workers; there is no authentication, rate limiting, request batching, streaming, timeouts, or GPU support; inference runs synchronously, so concurrent requests queue up; and the average latency hides tail latency.
+
 ## Copilot Policy
 
 GitHub Copilot may help with FastAPI, Pydantic, mocking, error handling, Docker, debugging, and Ruff. You remain responsible for understanding, reviewing, and testing the generated code.
